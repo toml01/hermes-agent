@@ -109,7 +109,9 @@ describe('materializing the draft profile', () => {
       expect(mocks.requestProfile).toHaveBeenCalledWith(
         expect.objectContaining({ connectionId: 'studio' }),
         'profiles.create',
-        expect.objectContaining({ clone_from: 'default', name: 'inbox-triage' })
+        expect.objectContaining({ clone_from: 'default', name: 'inbox-triage' }),
+        undefined,
+        { spawnPriority: 'foreground' }
       )
     )
     expect(createCalls()).toHaveLength(0)
@@ -148,7 +150,9 @@ describe('materializing the draft profile', () => {
       expect(mocks.requestProfile).toHaveBeenCalledWith(
         expect.objectContaining({ connectionId: 'studio' }),
         'profiles.create',
-        expect.objectContaining({ clone_from: null, name: 'inbox-triage' })
+        expect.objectContaining({ clone_from: null, name: 'inbox-triage' }),
+        undefined,
+        { spawnPriority: 'foreground' }
       )
     )
   })
@@ -303,9 +307,13 @@ describe('cancelling New Bot discards its draft profile', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() =>
-      expect(mocks.requestProfile).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'studio' }), 'cli.exec', {
-        argv: ['profile', 'delete', 'inbox-triage', '--yes']
-      })
+      expect(mocks.requestProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ connectionId: 'studio' }),
+        'cli.exec',
+        { argv: ['profile', 'delete', 'inbox-triage', '--yes'] },
+        undefined,
+        { spawnPriority: 'foreground' }
+      )
     )
     expect(mocks.deleteBot).not.toHaveBeenCalled()
   })
@@ -407,7 +415,9 @@ describe('provider readiness before the intro turn', () => {
     expect(mocks.requestProfile).toHaveBeenCalledWith(
       expect.objectContaining({ connectionId: 'studio' }),
       'setup.runtime_check',
-      { profile: 'inbox-triage' }
+      { profile: 'inbox-triage' },
+      undefined,
+      { spawnPriority: 'foreground' }
     )
     expect(mocks.notify.mock.calls.at(-1)![0].action).toBeUndefined()
     expect(mocks.request).not.toHaveBeenCalledWith('setup.runtime_check', expect.anything())

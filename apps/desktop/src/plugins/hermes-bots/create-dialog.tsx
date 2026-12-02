@@ -160,10 +160,19 @@ function capabilityPayload(
 }
 
 /** Gateway RPC on a create target: `target` is a registry connection id (its
- *  default backend, no gateway switch) or '' for the active gateway. */
+ *  default backend, no gateway switch) or '' for the active gateway. Every
+ *  call here answers the user in the open dialog, so a remote call dials
+ *  through the pool's failed-dial cool-down and a cached sign-in rejection
+ *  instead of failing fast like a background poll. */
 function requestOnTarget<T>(target: string, method: string, params: Record<string, unknown> = {}): Promise<T> {
   return target
-    ? host.requestProfile({ connectionId: target, mode: 'remote', profile: 'default', targetProfile: 'default' }, method, params)
+    ? host.requestProfile(
+        { connectionId: target, mode: 'remote', profile: 'default', targetProfile: 'default' },
+        method,
+        params,
+        undefined,
+        { spawnPriority: 'foreground' }
+      )
     : host.request(method, params)
 }
 
