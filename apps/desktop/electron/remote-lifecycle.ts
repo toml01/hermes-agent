@@ -1257,6 +1257,23 @@ function remoteProfileMissingError(output) {
   return err
 }
 
+// A runtime older than the SSH bootstrap contract (0.19.1) rejects the spawn argv:
+// 0.18 and 0.19.0 have `serve` but not the --ssh-* flags; older releases have no `serve`.
+function remoteUpdateRequiredError(output) {
+  if (!/unrecognized arguments:.*--ssh-|invalid choice: 'serve'/.test(String(output || ''))) {
+    return null
+  }
+
+  const err: any = new Error(
+    'The remote Hermes install does not support --ssh-session-token-file and --ssh-owner-nonce. ' +
+      'Update Hermes on the remote host to continue using Desktop SSH mode.'
+  )
+
+  err.kind = 'update-required'
+
+  return err
+}
+
 async function scrapeReadyPort(ssh, logPath, { timeoutMs = resolveReadyTimeoutMs(), signal }: any = {}) {
   const deadline = Date.now() + timeoutMs
   const remoteLog = expandRemotePath(logPath)
@@ -1281,8 +1298,8 @@ async function scrapeReadyPort(ssh, logPath, { timeoutMs = resolveReadyTimeoutMs
     // Without a READY line, the serve's own startup error is the exit signal: the
     // spawn pid can be a wrapper that exits while a healthy serve is still booting
     // (#127913). READY goes first because a running serve can later log a profile
-    // lookup traceback that this unanchored match would take for a startup error.
-    const startupError = remoteProfileMissingError(tail)
+    // lookup traceback that these unanchored matches would take for a startup error.
+    const startupError = remoteProfileMissingError(tail) || remoteUpdateRequiredError(tail)
 
     if (startupError) {
       throw startupError
@@ -1308,16 +1325,6 @@ async function spawnRemoteDashboard(
     assertInstallClear = async () => {}
   }
 ) {
-  if (!(await remoteSupportsSshOwnership(ssh, hermesPath))) {
-    const err: any = new Error(
-      'The remote Hermes install does not support --ssh-session-token-file and --ssh-owner-nonce. ' +
-        'Update Hermes on the remote host to continue using Desktop SSH mode.'
-    )
-
-    err.kind = 'update-required'
-    throw err
-  }
-
   const spawnNonce = crypto.randomBytes(8).toString('hex')
   const tokenFilePath = spawnTokenPath(ownershipId, spawnNonce)
   const logPath = spawnLogPath(ownershipId, spawnNonce)

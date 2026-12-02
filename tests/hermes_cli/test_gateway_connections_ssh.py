@@ -33,6 +33,7 @@ from hermes_cli.gateway_connections_ssh_remote import (
     remote_install_root,
     scrape_ready_port,
     spawn_log_path,
+    spawn_remote_serve,
     spawn_token_path,
 )
 from hermes_cli.gateway_connections_ssh_transport import (
@@ -398,6 +399,60 @@ def test_a_serve_that_announced_its_port_wins_over_a_later_profile_error_line():
     log = "HERMES_DASHBOARD_READY port=43123\nFileNotFoundError: Profile 'ghost' does not exist.\n"
     shell = SimpleNamespace(exec=lambda *_a, **_k: log)
     assert scrape_ready_port(shell, spawn_log_path(OID, NONCE), timeout_s=1) == 43123
+
+
+# The parser of a runtime older than the SSH bootstrap contract: 0.18 has ``serve`` without the
+# --ssh-* flags, 0.17 has no ``serve``. Real argparse rejects the spawn argv the way theirs did.
+_OLD_CLI = """#!/usr/bin/env python3
+import argparse
+parser = argparse.ArgumentParser(prog="hermes")
+parser.add_argument("--profile")
+serve = parser.add_subparsers(dest="command").add_parser({subcommand!r})
+serve.add_argument("--isolated", action="store_true")
+serve.add_argument("--host")
+serve.add_argument("--port")
+parser.parse_args()
+"""
+
+
+@pytest.mark.platforms("posix")
+@pytest.mark.parametrize("subcommand", ["serve", "dashboard"], ids=["0.18-without-ssh-flags", "0.17-without-serve"])
+def test_an_old_runtime_ends_the_ready_wait_with_update_required(tmp_path, subcommand):
+    home = tmp_path / "rhome"
+    (home / ".hermes").mkdir(parents=True)
+    hermes = tmp_path / "bin" / "hermes"
+    hermes.parent.mkdir()
+    hermes.write_text(_OLD_CLI.format(subcommand=subcommand))
+    hermes.chmod(0o755)
+    result = _run_remote("sh", build_spawn_command(_plan(home, hermes)), home)
+    assert result.returncode == 0, result.stderr
+
+    with pytest.raises(SshReachError) as caught:
+        scrape_ready_port(_LocalShell(home), spawn_log_path(OID, NONCE), timeout_s=5)
+    assert caught.value.kind == "update-required"
+
+
+@pytest.mark.platforms("posix")
+@pytest.mark.live_system_guard_bypass  # the serve is setsid-detached by design; the test reaps its own child
+def test_spawning_a_current_runtime_never_runs_serve_help(tmp_path):
+    home = tmp_path / "rhome"
+    (home / ".hermes").mkdir(parents=True)
+    hermes = tmp_path / "bin" / "hermes"
+    hermes.parent.mkdir()
+    # Logs every invocation and answers --help the way a current runtime does.
+    hermes.write_text('#!/bin/sh\necho "$*" >> "$HOME/invocations"\n'
+                      'case "$*" in *--help*) echo "--ssh-session-token-file --ssh-owner-nonce"; exit 0;; esac\n'
+                      'echo "HERMES_DASHBOARD_READY port=43210"\nexec sleep 60\n')
+    hermes.chmod(0o755)
+    invocations = home / "invocations"
+    spawned = spawn_remote_serve(_LocalShell(home), hermes_path=str(hermes), profile="", token="t", ownership_id=OID,
+                                 hermes_home=str(home / ".hermes"), assert_install_clear=lambda: None)
+    try:
+        wait_until(lambda: "--ssh-owner-nonce" in (invocations.read_text() if invocations.exists() else ""),
+                   what="the serve invocation")
+        assert [line for line in invocations.read_text().splitlines() if "--help" in line] == []
+    finally:
+        _kill(spawned.pid)
 
 
 @pytest.mark.platforms("posix")

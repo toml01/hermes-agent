@@ -216,10 +216,6 @@ test('POSIX relaunch gate rechecks after token upload immediately before process
         return 'OK'
       }
 
-      if (command.includes('serve --help')) {
-        return 'YES\n'
-      }
-
       if (command.includes('python3 -c')) {
         return ''
       }
@@ -1037,7 +1033,6 @@ mv "$report.tmp" "$report"
 
 test('spawnRemoteDashboard returns exact ownership artifacts', async () => {
   const ssh = fakeSsh([
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/printf '%s\\n'/, ''],
     [/setsid|nohup/, '4242\n']
@@ -1064,7 +1059,6 @@ test('READY_RE accepts both serve and dashboard sentinels', () => {
 
 test('spawnRemoteDashboard rejects when no pid is returned', async () => {
   const ssh = fakeSsh([
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/printf '%s\\n'/, ''],
     [/setsid|nohup/, 'not-a-pid']
@@ -1122,7 +1116,6 @@ test('connect() spawns fresh when there is no lockfile, adopts the served token'
     [/uname/, 'Linux\nx86_64'],
     [/\[ -x/, 'OK'],
     [/cat .*lock\.json/, ''], // no lockfile
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''], // token file write
     [/printf '%s\\n'/, ''],
     [/setsid/, '777\n'],
@@ -1172,7 +1165,6 @@ test('managed SSH maps a local scope to a different non-default remote profile',
     [/uname/, 'Linux\nx86_64'],
     [/\[ -x/, 'OK'],
     [/cat .*lock\.json/, ''],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/printf '%s\\n'/, ''],
     [/setsid/, '778\n'],
@@ -1228,7 +1220,6 @@ test('connect() respawns when the requested remote profile differs from the lock
     [cmd => /pidfd_open/.test(cmd), 'TERMINATED\n'],
     [/kill 333/, ''],
     [/--version/, 'Hermes Agent v0.18.2\n'],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/setsid/, '890\n'],
     [/kill -0 890/, 'ALIVE'],
@@ -1257,7 +1248,6 @@ test('connect() respawns when the lockfile hermesPath differs from the resolved 
     [/kill -0/, 'ALIVE'],
     [/print\("OWNED"/, 'FOREIGN\n'],
     [/--version/, 'Hermes Agent v0.18.2\n'],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/setsid/, '890\n'],
     [/cat .*\.log/, 'HERMES_DASHBOARD_READY port=52050\n']
@@ -1288,7 +1278,6 @@ test('connect() respawns when the lockfile protocolVersion is incompatible', asy
     [/cat .*lock\.json/, JSON.stringify(lock)],
     [/kill -0 333/, 'ALIVE'],
     [/print\("OWNED"/, 'FOREIGN\n'],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/setsid/, '901\n'],
     [/kill -0 901/, 'ALIVE'],
@@ -1308,7 +1297,6 @@ test('connect() fresh spawn writes hermesHome + protocolVersion into the lockfil
     [/\[ -x/, 'OK'],
     [/cat .*lock\.json/, ''], // no lockfile
     [/HERMES_HOME/, '/home/alice/.hermes\n'],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/printf '%s\\n'/, ''],
     [/setsid/, '700\n'],
@@ -1339,7 +1327,6 @@ test('connect() respawns when the lockfile pid is dead (killed dashboard)', asyn
     [/cat .*lock\.json/, JSON.stringify(lock)],
     [/kill -0 333/, 'DEAD'],
     [/print\("OWNED"/, 'FOREIGN\n'],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/setsid/, '888\n'],
     [/kill -0 888/, 'ALIVE'],
@@ -1484,7 +1471,6 @@ test('connect() respawns when the dashboard is wedged (alive pid, probe fails)',
     [/cat .*lock\.json/, JSON.stringify(lock)],
     [/kill -0/, 'ALIVE'],
     [/print\("OWNED"/, 'FOREIGN\n'],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/setsid/, '999\n'],
     [/kill -0 999/, 'ALIVE'],
@@ -1636,7 +1622,6 @@ test('spawnRemoteDashboard removes a token file when upload reporting fails', as
   const failure = new Error('channel closed')
 
   const ssh = fakeSsh([
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [command => /python3 -c/.test(command) && !/rm -f/.test(command), failure],
     [/rm -f/, '']
   ])
@@ -1659,10 +1644,6 @@ test('spawnRemoteDashboard streams the token over stdin, not argv/env', async ()
 
       if (opts?.stdinData) {
         stdinCalls.push(opts.stdinData)
-      }
-
-      if (/grep -q ssh-session-token-file/.test(cmd)) {
-        return 'YES\n'
       }
 
       if (/python3 -c/.test(cmd) && !/fcntl\.flock/.test(cmd)) {
@@ -1707,10 +1688,6 @@ test('spawnRemoteDashboard upload uses exclusive-create and O_NOFOLLOW', async (
     calls,
     async exec(cmd, opts?) {
       calls.push(cmd)
-
-      if (/grep -q ssh-session-token-file/.test(cmd)) {
-        return 'YES\n'
-      }
 
       if (/python3 -c/.test(cmd) && !/fcntl\.flock/.test(cmd)) {
         return ''
@@ -1784,20 +1761,6 @@ test('connect() reuse path does not write a token file', async () => {
   assert.ok(!ssh.calls.some(c => /sys\.stdin\.buffer\.read/.test(c)), 'reuse must not upload a token file')
 })
 
-test('spawnRemoteDashboard fails with update-required when remote lacks --ssh-session-token-file', async () => {
-  const ssh = fakeSsh([[/--ssh-session-token-file/, 'NO\n']])
-
-  await assert.rejects(
-    () => spawnRemoteDashboard(ssh, { hermesPath: '/x/hermes', profile: '', token: 'tk', ownershipId: OWNERSHIP_ID }),
-    (err: any) => {
-      assert.match(err.message, /update|upgrade/i)
-      assert.equal(err.kind, 'update-required')
-
-      return true
-    }
-  )
-})
-
 test('readLockfile treats a log path outside the exact ownership and spawn path as skew', async () => {
   const lock = ownedLock({ logPath: '~/.hermes/desktop-ssh/other.log' })
   const ssh = fakeSsh([[/cat .*lock\.json/, JSON.stringify(lock)]])
@@ -1826,7 +1789,6 @@ test('connect removes the token file when a fresh backend fails after returning 
     [/uname/, 'Linux\nx86_64'],
     [/\[ -x/, 'OK'],
     [/cat .*lock\.json/, ''],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/setsid/, '999\n'],
     [/kill -0 999/, 'DEAD']
@@ -1875,7 +1837,6 @@ test('connect replaces an exact-owned backend only after authenticated stale pro
     [/kill -0 333/, 'ALIVE'],
     [/print\("OWNED"/, 'OWNED\n'],
     [cmd => /pidfd_open/.test(cmd), 'TERMINATED\n'],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/setsid/, '999\n'],
     [/kill -0 999/, 'ALIVE'],
@@ -2120,7 +2081,6 @@ test('connect() does not declare a live dashboard dead when the liveness probe a
     [/uname/, 'Linux\nx86_64'],
     [/\[ -x/, 'OK'],
     [/cat .*lock\.json/, ''],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/printf '%s\\n'/, ''],
     [/setsid/, '777\n'],
@@ -2178,7 +2138,6 @@ test('connect() post-spawn cleanup that cannot prove ownership keeps the origina
     [/uname/, 'Linux\nx86_64'],
     [/\[ -x/, 'OK'],
     [/cat .*lock\.json/, ''],
-    [/grep -q ssh-session-token-file/, 'YES\n'],
     [/python3 -c/, ''],
     [/printf '%s\\n'/, ''],
     [/setsid/, '777\n'],

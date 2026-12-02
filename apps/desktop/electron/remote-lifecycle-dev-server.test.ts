@@ -125,7 +125,6 @@ function ownedBackendSsh(lock: Record<string, unknown>): { calls: string[]; exec
         [/kill -0/, 'ALIVE'],
         [/print\("OWNED"/, 'OWNED\n'],
         [/pidfd_open/, 'TERMINATED\n'],
-        [/grep -q ssh-session-token-file/, 'YES\n'],
         [/cat .*\.log/, 'HERMES_DASHBOARD_READY port=52050\n']
       ]
 

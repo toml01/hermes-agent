@@ -233,16 +233,6 @@ def probe_hermes_version(ssh: SshConnection, hermes_path: str) -> str:
     return out.split("\n")[0].strip()
 
 
-def remote_supports_ssh_ownership(ssh: SshConnection, hermes_path: str) -> bool:
-    # The `$( (` space is load-bearing: `$((` would parse as arithmetic expansion.
-    hermes = expand_remote_path(hermes_path)
-    out = ssh.exec(
-        f'help="$( {with_remote_timeout(f"{hermes} serve --help 2>&1")} )"; '
-        "printf '%s' \"$help\" | grep -q ssh-session-token-file && "
-        "printf '%s' \"$help\" | grep -q ssh-owner-nonce && echo YES || echo NO")
-    return out.strip().endswith("YES")
-
-
 # ---------------------------------------------------------------------------
 # Lockfile
 # ---------------------------------------------------------------------------
@@ -635,9 +625,6 @@ class Spawned:
 
 def spawn_remote_serve(ssh: SshConnection, *, hermes_path: str, profile: str, token: str, ownership_id: str,
                        hermes_home: str, assert_install_clear: Callable[[], None]) -> Spawned:
-    if not remote_supports_ssh_ownership(ssh, hermes_path):
-        raise _err("update-required", "The remote Hermes install does not support --ssh-session-token-file and "
-                                      "--ssh-owner-nonce. Update Hermes on the remote host.")
     nonce = secrets.token_hex(8)
     plan = SpawnPlan(
         hermes_path=hermes_path, profile=profile, spawn_nonce=nonce, ownership_id=ownership_id,
@@ -680,6 +667,15 @@ def remote_profile_missing_error(output: str) -> SshReachError | None:
                                 f"Select an existing remote profile{hint}")
 
 
+def remote_update_required_error(output: str) -> SshReachError | None:
+    # A runtime older than the SSH bootstrap contract (0.19.1) rejects the spawn argv:
+    # 0.18 and 0.19.0 have `serve` but not the --ssh-* flags; older releases have no `serve`.
+    if not re.search(r"unrecognized arguments:.*--ssh-|invalid choice: 'serve'", str(output or "")):
+        return None
+    return _err("update-required", "The remote Hermes install does not support --ssh-session-token-file and "
+                                   "--ssh-owner-nonce. Update Hermes on the remote host.")
+
+
 def scrape_ready_port(ssh: SshConnection, log_path: str, *, timeout_s: float = DEFAULT_READY_TIMEOUT_S) -> int:
     deadline = time.monotonic() + timeout_s
     remote_log = expand_remote_path(log_path)
@@ -694,8 +690,8 @@ def scrape_ready_port(ssh: SshConnection, log_path: str, *, timeout_s: float = D
         # Without a READY line, the serve's own startup error is the exit signal: the
         # spawn pid can be a wrapper that exits while a healthy serve is still booting
         # (#127913). READY goes first because a running serve can later log a profile
-        # lookup traceback that this unanchored match would take for a startup error.
-        startup_error = remote_profile_missing_error(tail)
+        # lookup traceback that these unanchored matches would take for a startup error.
+        startup_error = remote_profile_missing_error(tail) or remote_update_required_error(tail)
         if startup_error:
             raise startup_error
         time.sleep(READY_POLL_INTERVAL_S)

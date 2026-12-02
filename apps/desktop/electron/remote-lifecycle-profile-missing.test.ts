@@ -53,10 +53,6 @@ test('connect() reports a missing remote profile instead of waiting out the read
         return 'OK'
       }
 
-      if (cmd.includes('grep -q ssh-session-token-file')) {
-        return 'YES\n'
-      }
-
       if (cmd.includes('kill -0')) {
         return 'DEAD'
       }
